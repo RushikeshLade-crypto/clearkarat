@@ -1,0 +1,45 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android and iOS folders
+        run: |
+          flutter create . --project-name clearkarat --org com.clearkarat --platforms=android,ios
+          rm -f test/widget_test.dart
+          dart run tool/setup_platforms.dart
+
+      - name: Point the app at the Render server
+        run: sed -i "s#http://10.0.2.2:8000/api#https://clearkarat.onrender.com/api#" lib/state.dart
+
+      - run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClearKarat-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
