@@ -6,11 +6,13 @@ import '../i18n.dart';
 import '../offline.dart';
 import '../state.dart';
 import '../widgets.dart';
-import 'approvals.dart';
+import 'entries.dart';
 import 'entry.dart';
-import 'ledger.dart';
+import 'khata.dart';
+import 'more.dart';
 import 'scan.dart';
 
+/// App shell: Khata · Entries · Scan · More, with the big "+ NEW ENTRY" pill on the first two.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -49,50 +51,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  void _go(int i) => setState(() => _tab = i);
+
   @override
   Widget build(BuildContext context) {
+    // Rebuild on language change and when the pending badge count moves.
+    return ListenableBuilder(listenable: AppState.instance, builder: (context, _) => _build(context));
+  }
+
+  Widget _build(BuildContext context) {
     final state = AppState.instance;
     final pages = [
-      const ApprovalsScreen(),
-      const LedgerScreen(),
-      EntryScreen(onSaved: () => setState(() => _tab = 1)),
-      ScanScreen(active: _tab == 3),
+      KhataScreen(onOpenEntries: () => _go(1)),
+      const EntriesScreen(),
+      ScanScreen(active: _tab == 2),
+      const MoreScreen(),
     ];
     return Scaffold(
-      appBar: AppBar(
-        title: Row(children: [
-          const Icon(Icons.diamond, color: Color(0xFFD9A441)),
-          const SizedBox(width: 6),
-          Flexible(child: Text(state.me?.name ?? t('app'), overflow: TextOverflow.ellipsis)),
-        ]),
-        actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.translate),
-            tooltip: t('language'),
-            onSelected: state.setLang,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'mr', child: Text('मराठी')),
-              PopupMenuItem(value: 'hi', child: Text('हिंदी')),
-              PopupMenuItem(value: 'en', child: Text('English')),
-            ],
-          ),
-          IconButton(tooltip: t('logout'), icon: const Icon(Icons.logout), onPressed: state.logout),
-        ],
-      ),
       body: Column(children: [
-        const OfflineBanner(),
         Expanded(child: IndexedStack(index: _tab, children: pages)),
+        const OfflineBanner(),
       ]),
+      floatingActionButton: _tab < 2
+          ? PillButton(
+              label: t('new_entry'),
+              icon: Icons.add_circle_outline,
+              onPressed: () => openNewEntry(context),
+            )
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _go,
         destinations: [
-          NavigationDestination(icon: const Icon(Icons.task_alt), label: t('tab_approve')),
-          NavigationDestination(icon: const Icon(Icons.menu_book), label: t('tab_ledger')),
-          NavigationDestination(icon: const Icon(Icons.add_circle, color: gold), label: t('tab_new')),
+          NavigationDestination(icon: const Icon(Icons.people_outline), selectedIcon: const Icon(Icons.people), label: t('tab_khata')),
+          NavigationDestination(
+            icon: Badge(isLabelVisible: state.pendingCount > 0, label: Text('${state.pendingCount}'), child: const Icon(Icons.receipt_long_outlined)),
+            selectedIcon: Badge(isLabelVisible: state.pendingCount > 0, label: Text('${state.pendingCount}'), child: const Icon(Icons.receipt_long)),
+            label: t('tab_entries'),
+          ),
           NavigationDestination(icon: const Icon(Icons.qr_code_scanner), label: t('tab_scan')),
+          NavigationDestination(icon: const Icon(Icons.more_horiz), selectedIcon: const Icon(Icons.more), label: t('tab_more')),
         ],
       ),
     );
   }
+}
+
+/// Opens the new-entry page, optionally pre-filled with a partner and a direction.
+Future<void> openNewEntry(BuildContext context, {int? partnerId, String? type}) {
+  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => EntryScreen(initialPartnerId: partnerId, initialType: type)));
 }

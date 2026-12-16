@@ -61,10 +61,10 @@ The seed data is set up for this flow. It includes a bridal order due in 8 days,
 
 1. **Web, jeweller:** Open the dashboard. It shows the fine gold outstanding with karigars, each karigar's balance and the orders at risk.
 2. **Web:** Click **+ New gold entry** and type or say *"Ramesh la 50 gram 22 carat dila"*. The form fills itself. Send it for approval, and a QR challan appears.
-3. **Mobile, Ramesh (9000000002):** Open **Scan**, scan the challan on the laptop screen and tap **Approve**. The jeweller's dashboard updates.
+3. **Mobile, Ramesh (9000000002):** Open the **Scan** tab, scan the challan on the laptop screen and tap **Approve**. The jeweller's dashboard updates.
 4. **Web:** Open Anil's pending return. A warning shows that the wastage claimed is above the agreed amount. Approve it.
 5. **Web:** Open an approved entry. There is no edit button, only **Request correction**. Ask to correct the weight.
-6. **Mobile:** The karigar sees the correction request and taps **Agree**. The balance updates, and the original entry stays in the history marked as "Corrected".
+6. **Mobile:** The correction request appears under **Entries → For you** (the tab shows a red count). The karigar taps **Agree**. The balance updates, and the original entry stays in the history marked as "Corrected".
 7. **Web → Karigars → Ramesh → Verify ledger chain:** It shows ✓ All entries verified.
 8. **Monthly settlement:** Shows the closing balance and a settlement proposal for each karigar.
 9. **Offline, optional:** Turn on airplane mode on the phone and record a return. It's saved on the phone. Turn data back on and it syncs.
@@ -93,7 +93,7 @@ The seed data is set up for this flow. It includes a bridal order due in 8 days,
 | 2 | Mutual approval and locked entries, with amendment flow | ✅ Built (DB triggers tested on PostgreSQL 16 and SQLite) |
 | 3 | QR challans (generate, print, scan to approve) | ✅ Built |
 | 4 | Voice/text → draft entry | ✅ Rule-based parser for English, Hindi and Marathi, in Latin or Devanagari script. Speech-to-text uses the phone's or Chrome's built-in engine (mr-IN / hi-IN). **Not yet:** photo/OCR input, and Bhashini or LLM parsing. `AiController` returns the same output shape, so either can be swapped in. |
-| 5 | Multilingual | ✅ Mobile UI and notifications in English, Hindi and Marathi. Web dashboard is English only. |
+| 5 | Multilingual | ✅ Mobile UI in English, Hindi, Hinglish and Marathi, picked on first launch. Notifications in English, Hindi and Marathi (Hinglish users get Hindi). Web dashboard is English only. |
 | 6 | Monthly reconciliation and settlement proposal | ✅ Built (proposal only; neither party signs the statement yet) |
 | 7 | Wedding-deadline risk | ✅ Rule-based, with a reason shown for each risk level |
 | 8 | Karigar trust profile | ✅ Built from mutually approved records only. The karigar controls whether it's public. |
@@ -181,4 +181,10 @@ web/src/components/EntryForm.tsx         voice entry + QR challan
 web/src/components/TransactionDrawer.tsx approve / reject / correction flow
 mobile/lib/offline.dart                  SQLite outbox, cache, sync, UUIDs
 mobile/lib/screens/scan.dart             QR scanning
+mobile/lib/theme.dart                    colours and theme (blue header, gold accent, red/green gave/got)
+mobile/lib/screens/khata.dart            home: gold held, waiting count, partners, orders with deadline risk
+mobile/lib/screens/party.dart            one partner's khata with Gave / Got buttons and seal check
+mobile/lib/screens/entries.dart          For you (approve) / All entries / unsynced queue
+mobile/lib/screens/report.dart           monthly hisaab and settlement proposal
+mobile/lib/screens/more.dart             profile, language, tools grid
 ```

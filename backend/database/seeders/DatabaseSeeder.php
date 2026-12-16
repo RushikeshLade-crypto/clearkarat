@@ -21,6 +21,11 @@ class DatabaseSeeder extends Seeder
 {
     public function run(LedgerService $ledger): void
     {
+        if (User::where('phone', '9000000001')->exists()) {
+            $this->command?->info('Demo data already loaded, skipping.');
+
+            return;
+        }
         $today = Carbon::today();
         $at = function (string $date, string $time = '11:00') {
             Carbon::setTestNow(Carbon::parse("{$date} {$time}"));

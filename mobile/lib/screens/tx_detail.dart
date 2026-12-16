@@ -90,10 +90,7 @@ class _TxDetailScreenState extends State<TxDetailScreen> {
       body: tx == null
           ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Row(children: [
-                Expanded(child: Text(typeLabel(tx.type), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                StatusChip(tx),
-              ]),
+              _hero(tx),
               const SizedBox(height: 12),
               if (tx.status == 'approved' && tx.supersededById == null)
                 _banner(Icons.lock, t('locked'), const Color(0xFFE5EFE7), const Color(0xFF2C6A3C)),
@@ -114,34 +111,65 @@ class _TxDetailScreenState extends State<TxDetailScreen> {
                   ]),
                 ),
               ),
-              if (tx.pendingAmendment != null) _amendmentCard(tx.pendingAmendment!),
+              if (tx.pendingAmendment != null) ...[const SizedBox(height: 12), _amendmentCard(tx.pendingAmendment!)],
               const SizedBox(height: 12),
               if (tx.canApprove) ...[
                 FilledButton.icon(
                   onPressed: _busy ? null : () => _act('/transactions/${tx.id}/approve'),
                   icon: const Icon(Icons.check_circle),
                   label: Text(t('approve')),
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2C6A3C), minimumSize: const Size.fromHeight(58)),
+                  style: FilledButton.styleFrom(backgroundColor: got, minimumSize: const Size.fromHeight(58)),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _reject,
-                  icon: const Icon(Icons.close, color: Color(0xFFA3392A)),
-                  label: Text(t('reject'), style: const TextStyle(color: Color(0xFFA3392A))),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  icon: const Icon(Icons.close, color: gave),
+                  label: Text(t('reject'), style: const TextStyle(color: gave)),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), side: const BorderSide(color: gave)),
                 ),
               ],
               if (tx.canAmend)
                 OutlinedButton.icon(onPressed: _busy ? null : () => _requestCorrection(tx), icon: const Icon(Icons.edit_note), label: Text(t('correction'))),
               const SizedBox(height: 20),
-              Center(
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: line)),
                 child: Column(children: [
+                  Text(t('show_qr'), style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+                  const SizedBox(height: 8),
                   QrImageView(data: tx.qrPayload, size: 180, backgroundColor: Colors.white),
                   const SizedBox(height: 4),
-                  Text(tx.code, style: const TextStyle(fontFamily: 'monospace', color: Colors.black54)),
+                  Text(tx.code, style: const TextStyle(fontFamily: 'monospace', color: muted)),
                 ]),
               ),
             ]),
+    );
+  }
+
+  /// Coloured summary at the top: direction, partner, fine grams and status.
+  Widget _hero(Tx tx) {
+    final out = userGave(tx.type);
+    final c = tx.type == 'reversal' ? muted : (out ? gave : got);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: c.withValues(alpha: .07), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.withValues(alpha: .35))),
+      child: Row(children: [
+        CircleAvatar(radius: 26, backgroundColor: c, child: Icon(tx.type == 'reversal' ? Icons.undo : (out ? Icons.north_east : Icons.south_west), color: Colors.white)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(typeLabel(tx.type), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
+            const SizedBox(height: 2),
+            Text(partnerName(tx), style: const TextStyle(color: muted)),
+            const SizedBox(height: 6),
+            StatusChip(tx),
+          ]),
+        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(grams(tx.fineG), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c)),
+          Text(t('fine'), style: const TextStyle(color: muted, fontSize: 12)),
+        ]),
+      ]),
     );
   }
 
@@ -192,7 +220,7 @@ class _TxDetailScreenState extends State<TxDetailScreen> {
   Widget _kv(String k, String v, {bool big = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 120, child: Text(k, style: const TextStyle(color: Colors.black54))),
+          SizedBox(width: 120, child: Text(k, style: const TextStyle(color: muted))),
           Expanded(child: Text(v, style: TextStyle(fontSize: big ? 18 : 15, fontWeight: big ? FontWeight.w700 : FontWeight.w500))),
         ]),
       );

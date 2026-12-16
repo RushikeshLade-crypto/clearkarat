@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'screens/home.dart';
+import 'screens/language.dart';
 import 'screens/login.dart';
 import 'state.dart';
-import 'widgets.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: brand, statusBarIconBrightness: Brightness.light));
   await AppState.instance.init();
   runApp(const ClearKaratApp());
 }
@@ -18,25 +21,25 @@ class ClearKaratApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AppState.instance,
-      builder: (context, _) => MaterialApp(
-        // Slightly larger text for workshop conditions
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.of(context).textScaler.clamp(minScaleFactor: 1.08)),
-          child: child!,
-        ),
-        title: 'ClearKarat',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: gold, surface: const Color(0xFFFBF8F2)),
-          scaffoldBackgroundColor: const Color(0xFFF6F3EC),
-          useMaterial3: true,
-          cardTheme: const CardThemeData(color: Colors.white, elevation: 0.5),
-          filledButtonTheme: FilledButtonThemeData(
-            style: FilledButton.styleFrom(backgroundColor: gold, minimumSize: const Size(64, 52), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      builder: (context, _) {
+        final state = AppState.instance;
+        final Widget home = !state.langChosen
+            ? const LanguageScreen(firstRun: true)
+            : state.me == null
+                ? const LoginScreen()
+                : const HomeScreen();
+        return MaterialApp(
+          // Slightly larger text for workshop conditions
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.of(context).textScaler.clamp(minScaleFactor: 1.05)),
+            child: child!,
           ),
-        ),
-        home: AppState.instance.me == null ? const LoginScreen() : const HomeScreen(),
-      ),
+          title: 'ClearKarat',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          home: home,
+        );
+      },
     );
   }
 }

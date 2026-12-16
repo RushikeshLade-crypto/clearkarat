@@ -10,7 +10,8 @@ import 'tx_detail.dart';
 /// Scan the QR on a gold challan to open (and approve) its ledger entry.
 class ScanScreen extends StatefulWidget {
   final bool active;
-  const ScanScreen({super.key, required this.active});
+  final bool showHeader;
+  const ScanScreen({super.key, required this.active, this.showHeader = true});
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -45,13 +46,13 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) {
     // Only build the camera while this tab is visible, so it is released otherwise.
     if (!widget.active) return const SizedBox.shrink();
-    return Stack(children: [
+    final camera = Stack(children: [
       MobileScanner(onDetect: _onDetect),
       Center(
         child: Container(
           width: 240,
           height: 240,
-          decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD9A441), width: 4), borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(border: Border.all(color: accent, width: 4), borderRadius: BorderRadius.circular(22)),
         ),
       ),
       Positioned(
@@ -64,6 +65,20 @@ class _ScanScreenState extends State<ScanScreen> {
           child: Text(t('scan_hint'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16)),
         ),
       ),
+    ]);
+    if (!widget.showHeader) return camera;
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: brand,
+        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 16),
+        child: Row(children: [
+          const Icon(Icons.qr_code_scanner, color: Colors.white, size: 28),
+          const SizedBox(width: 12),
+          Text(t('scan_title'), style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+      Expanded(child: camera),
     ]);
   }
 }

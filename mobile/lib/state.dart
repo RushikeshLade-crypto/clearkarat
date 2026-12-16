@@ -17,12 +17,15 @@ class AppState extends ChangeNotifier {
   late ApiClient api;
   Me? me;
   String lang = 'mr';
+  bool langChosen = false;
   int version = 0;
   bool offline = false;
+  int pendingCount = 0; // entries waiting for this user's approval (badge on the Entries tab)
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     lang = _prefs.getString('lang') ?? 'mr';
+    langChosen = _prefs.getBool('lang_chosen') ?? false;
     api = ApiClient(baseUrl: _prefs.getString('server') ?? defaultServer, token: _prefs.getString('token'));
     api.onUnauthorized = () => logout();
     await LocalDb.instance.open();
@@ -49,7 +52,8 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('server', api.baseUrl);
     await _prefs.setString('token', api.token!);
     await _prefs.setString('me', LocalDb.encodeMe(r['user']));
-    if (me!.language != lang) await setLang(me!.language);
+    // The phone's choice wins (it may be Hinglish, which the server stores as Hindi).
+    if (me!.language != serverLang) api.patch('/me', {'language': serverLang}).catchError((_) => <String, dynamic>{});
     notifyListeners();
   }
 
@@ -66,16 +70,28 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Language code the server understands (en / hi / mr). Hinglish notifications come in Hindi.
+  String get serverLang => lang == 'hn' ? 'hi' : lang;
+
   Future<void> setLang(String value) async {
     lang = value;
+    langChosen = true;
     await _prefs.setString('lang', value);
-    if (me != null) api.patch('/me', {'language': value}).catchError((_) => <String, dynamic>{});
+    await _prefs.setBool('lang_chosen', true);
+    if (me != null) api.patch('/me', {'language': serverLang}).catchError((_) => <String, dynamic>{});
     notifyListeners();
   }
 
   void setOffline(bool value) {
     if (offline != value) {
       offline = value;
+      notifyListeners();
+    }
+  }
+
+  void setPending(int n) {
+    if (pendingCount != n) {
+      pendingCount = n;
       notifyListeners();
     }
   }

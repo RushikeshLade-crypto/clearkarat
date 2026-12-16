@@ -12,8 +12,9 @@ import '../widgets.dart';
 /// Record a return (karigar) or issue (jeweller) by voice or by hand.
 /// Without internet the entry is stored on the phone and synced later.
 class EntryScreen extends StatefulWidget {
-  final VoidCallback onSaved;
-  const EntryScreen({super.key, required this.onSaved});
+  final int? initialPartnerId;
+  final String? initialType; // issue | return
+  const EntryScreen({super.key, this.initialPartnerId, this.initialType});
 
   @override
   State<EntryScreen> createState() => _EntryScreenState();
@@ -41,7 +42,8 @@ class _EntryScreenState extends State<EntryScreen> {
   @override
   void initState() {
     super.initState();
-    _type = (AppState.instance.me?.isJeweller ?? false) ? 'issue' : 'return';
+    _type = widget.initialType ?? ((AppState.instance.me?.isJeweller ?? false) ? 'issue' : 'return');
+    _partnerId = widget.initialPartnerId;
     _loadPartners();
   }
 
@@ -62,7 +64,7 @@ class _EntryScreenState extends State<EntryScreen> {
       setState(() {
         _partners = (p['data'] as List).map((x) => Partner.fromJson(Map<String, dynamic>.from(x as Map))).toList();
         _jobs = jobs;
-        if (_partners.length == 1) _partnerId = _partners.first.person.id;
+        if (_partnerId == null && _partners.length == 1) _partnerId = _partners.first.person.id;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -94,7 +96,7 @@ class _EntryScreenState extends State<EntryScreen> {
         return;
       }
     }
-    final locale = switch (AppState.instance.lang) { 'mr' => 'mr_IN', 'hi' => 'hi_IN', _ => 'en_IN' };
+    final locale = switch (AppState.instance.lang) { 'mr' => 'mr_IN', 'hi' || 'hn' => 'hi_IN', _ => 'en_IN' };
     setState(() {
       _listening = true;
       _heard = '';
@@ -176,16 +178,17 @@ class _EntryScreenState extends State<EntryScreen> {
   }
 
   void _reset() {
-    _gross.clear();
-    _wastage.clear();
-    _notes.clear();
-    setState(() {
-      _jobId = null;
-      _heard = '';
-      _source = 'manual';
-    });
     AppState.instance.changed();
-    widget.onSaved();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _speech.stop();
+    _gross.dispose();
+    _wastage.dispose();
+    _notes.dispose();
+    super.dispose();
   }
 
   @override
@@ -196,129 +199,207 @@ class _EntryScreenState extends State<EntryScreen> {
     final allowed = ((fine * 1000 * _wastagePct / 100).round()) / 1000;
     final wastage = _wastage.text.isEmpty ? allowed : (double.tryParse(_wastage.text.replaceAll(',', '.')) ?? 0);
     final effect = _type == 'issue' ? fine : -(fine + wastage);
+    final over = _type == 'return' && wastage > allowed + 0.0005;
+    final out = userGave(_type);
+    final color = out ? gave : got;
 
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      // Voice card
-      Card(
-        color: goldSoft,
-        child: Padding(
+    return Scaffold(
+      appBar: AppBar(title: Text(t('new_entry'))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        // Direction: two big cards, red = gold leaves you, green = gold comes to you
+        Row(children: [
+          Expanded(child: _typeCard(isJ ? 'issue' : 'return', t(isJ ? 'btn_issue_j' : 'btn_return_k'), gave, Icons.north_east)),
+          const SizedBox(width: 12),
+          Expanded(child: _typeCard(isJ ? 'return' : 'issue', t(isJ ? 'btn_return_j' : 'btn_issue_k'), got, Icons.south_west)),
+        ]),
+        const SizedBox(height: 14),
+        // Voice
+        Container(
           padding: const EdgeInsets.all(16),
-          child: Column(children: [
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: line)),
+          child: Row(children: [
             GestureDetector(
               onTap: _toggleListen,
-              child: CircleAvatar(
-                radius: 38,
-                backgroundColor: _listening ? const Color(0xFFA3392A) : gold,
-                child: Icon(_listening ? Icons.stop : Icons.mic, color: Colors.white, size: 38),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: _listening ? gave : brand,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: (_listening ? gave : brand).withValues(alpha: .35), blurRadius: _listening ? 18 : 8)],
+                ),
+                child: Icon(_listening ? Icons.stop : Icons.mic, color: Colors.white, size: 32),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(_heard.isEmpty ? t('speak') : _heard, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(t('speak_hint'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_heard.isEmpty ? t('speak') : _heard, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
+                const SizedBox(height: 4),
+                Text(t('speak_hint'), style: const TextStyle(color: muted, fontSize: 13)),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(children: [
+            const Expanded(child: Divider(color: line)),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(t('or_type'), style: const TextStyle(color: muted))),
+            const Expanded(child: Divider(color: line)),
+          ]),
+        ),
+        DropdownButtonFormField<int>(
+          key: ValueKey('partner-$_partnerId-${_partners.length}'),
+          initialValue: _partners.any((p) => p.person.id == _partnerId) ? _partnerId : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t(isJ ? 'partner_k' : 'partner_j'), prefixIcon: const Icon(Icons.person_outline)),
+          items: _partners.map((p) => DropdownMenuItem(value: p.person.id, child: Text('${p.person.display}${p.person.nameLocal != null ? ' · ${p.person.nameLocal}' : ''}'))).toList(),
+          onChanged: (v) => setState(() {
+            _partnerId = v;
+            _jobId = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        if (_partnerJobs.isNotEmpty) ...[
+          DropdownButtonFormField<int?>(
+            key: ValueKey('job-$_partnerId-$_jobId'),
+            initialValue: _job?.id,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: t('order'), prefixIcon: const Icon(Icons.inventory_2_outlined)),
+            items: [
+              DropdownMenuItem<int?>(value: null, child: Text(t('no_order'))),
+              ..._partnerJobs.map((j) => DropdownMenuItem<int?>(value: j.id, child: Text('${j.code} · ${j.item}', overflow: TextOverflow.ellipsis))),
+            ],
+            onChanged: (v) => setState(() => _jobId = v),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: _gross,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              decoration: InputDecoration(labelText: t('gross'), suffixText: 'g'),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: DropdownButtonFormField<int>(
+              key: ValueKey('purity-$_fineness'),
+              initialValue: _fineness,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: t('purity')),
+              items: [
+                for (final e in _purities.entries) DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})')),
+                if (!_purities.containsKey(_fineness)) DropdownMenuItem(value: _fineness, child: Text('$_fineness')),
+              ],
+              onChanged: (v) => setState(() => _fineness = v ?? 916),
+            ),
+          ),
+        ]),
+        // Quick purity chips
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(spacing: 8, children: [
+            for (final e in _purities.entries.take(4))
+              ChoiceChip(
+                label: Text(e.value),
+                selected: _fineness == e.key,
+                onSelected: (_) => setState(() => _fineness = e.key),
+                selectedColor: brandSoft,
+                labelStyle: TextStyle(color: _fineness == e.key ? brand : ink, fontWeight: FontWeight.w600),
+              ),
+          ]),
+        ),
+        if (_type == 'return') ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _wastage,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: t('wastage'),
+              suffixText: 'g',
+              helperText: '${t('agreed')}: $_wastagePct% = ${grams(allowed)}',
+              hintText: allowed.toStringAsFixed(3),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(controller: _notes, decoration: InputDecoration(labelText: t('notes'), prefixIcon: const Icon(Icons.notes))),
+        const SizedBox(height: 16),
+        // Live result
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: color.withValues(alpha: .06), borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withValues(alpha: .35))),
+          child: Column(children: [
+            _row(t('fine'), grams(fine)),
+            if (_type == 'return') _row(t('wastage'), grams(wastage), warn: over),
+            const Divider(color: line),
+            _row(t('balance_change'), '${effect >= 0 ? '+' : '−'}${grams(effect.abs())}', color: color, big: true),
+            if (over)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  const Icon(Icons.warning_amber_rounded, color: warn, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(t('wastage_over'), style: const TextStyle(color: warn, fontWeight: FontWeight.w700))),
+                ]),
+              ),
+          ]),
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: gave, fontSize: 15))),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : const Icon(Icons.send),
+            label: Text(t('send')),
+            style: FilledButton.styleFrom(backgroundColor: color, minimumSize: const Size.fromHeight(56)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _typeCard(String type, String label, Color c, IconData icon) {
+    final selected = _type == type;
+    return Material(
+      color: selected ? c : Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(() => _type = type),
+        child: Container(
+          height: 64,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: c, width: 2)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, color: selected ? Colors.white : c),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(label,
+                  textAlign: TextAlign.center, maxLines: 2, style: TextStyle(color: selected ? Colors.white : c, fontWeight: FontWeight.w800, fontSize: 14, letterSpacing: .3)),
+            ),
           ]),
         ),
       ),
-      const SizedBox(height: 12),
-      SegmentedButton<String>(
-        segments: [
-          ButtonSegment(value: 'issue', label: Text(t(isJ ? 'issue_j' : 'issue'), textAlign: TextAlign.center)),
-          ButtonSegment(value: 'return', label: Text(t(isJ ? 'return_j' : 'return'), textAlign: TextAlign.center)),
-        ],
-        selected: {_type},
-        onSelectionChanged: (s) => setState(() => _type = s.first),
-      ),
-      const SizedBox(height: 14),
-      DropdownButtonFormField<int>(
-        key: ValueKey('partner-$_partnerId-${_partners.length}'),
-        initialValue: _partners.any((p) => p.person.id == _partnerId) ? _partnerId : null,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: t(isJ ? 'partner_k' : 'partner_j'), border: const OutlineInputBorder()),
-        items: _partners.map((p) => DropdownMenuItem(value: p.person.id, child: Text('${p.person.display}${p.person.nameLocal != null ? ' · ${p.person.nameLocal}' : ''}'))).toList(),
-        onChanged: (v) => setState(() {
-          _partnerId = v;
-          _jobId = null;
-        }),
-      ),
-      const SizedBox(height: 12),
-      if (_partnerJobs.isNotEmpty) ...[
-        DropdownButtonFormField<int?>(
-          key: ValueKey('job-$_partnerId-$_jobId'),
-          initialValue: _job?.id,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: t('order'), border: const OutlineInputBorder()),
-          items: [
-            DropdownMenuItem<int?>(value: null, child: Text(t('no_order'))),
-            ..._partnerJobs.map((j) => DropdownMenuItem<int?>(value: j.id, child: Text('${j.code} · ${j.item}', overflow: TextOverflow.ellipsis))),
-          ],
-          onChanged: (v) => setState(() => _jobId = v),
-        ),
-        const SizedBox(height: 12),
-      ],
-      Row(children: [
-        Expanded(
-          child: TextField(
-            controller: _gross,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            decoration: InputDecoration(labelText: t('gross'), suffixText: 'g', border: const OutlineInputBorder()),
-            onChanged: (_) => setState(() {}),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: DropdownButtonFormField<int>(
-            key: ValueKey('purity-$_fineness'),
-            initialValue: _fineness,
-            decoration: InputDecoration(labelText: t('purity'), border: const OutlineInputBorder()),
-            items: [
-              for (final e in _purities.entries) DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})')),
-              if (!_purities.containsKey(_fineness)) DropdownMenuItem(value: _fineness, child: Text('$_fineness')),
-            ],
-            onChanged: (v) => setState(() => _fineness = v ?? 916),
-          ),
-        ),
-      ]),
-      if (_type == 'return') ...[
-        const SizedBox(height: 12),
-        TextField(
-          controller: _wastage,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: t('wastage'),
-            suffixText: 'g',
-            helperText: '${t('agreed')}: $_wastagePct% = ${grams(allowed)}',
-            hintText: allowed.toStringAsFixed(3),
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-      ],
-      const SizedBox(height: 12),
-      TextField(controller: _notes, decoration: InputDecoration(labelText: t('notes'), border: const OutlineInputBorder())),
-      const SizedBox(height: 14),
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFEFE9DD), borderRadius: BorderRadius.circular(10)),
-        child: Column(children: [
-          _row(t('fine'), grams(fine)),
-          if (_type == 'return') _row(t('wastage'), grams(wastage), warn: wastage > allowed + 0.0005),
-          _row(t('balance_change'), '${effect >= 0 ? '+' : '−'}${grams(effect.abs())}'),
-          if (_type == 'return' && wastage > allowed + 0.0005)
-            Padding(padding: const EdgeInsets.only(top: 6), child: Text('▲ ${t('wastage_over')}', style: const TextStyle(color: Color(0xFF9A3F0D), fontWeight: FontWeight.w600))),
-        ]),
-      ),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Color(0xFFA3392A), fontSize: 15))),
-      const SizedBox(height: 16),
-      FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.send), label: Text(t('send'))),
-    ]);
+    );
   }
 
-  Widget _row(String k, String v, {bool warn = false}) => Padding(
+  Widget _row(String k, String v, {bool warn = false, Color? color, bool big = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(k, style: const TextStyle(color: Colors.black54)),
-          Text(v, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: warn ? const Color(0xFF9A3F0D) : ink)),
+          Text(k, style: const TextStyle(color: muted)),
+          Text(v, style: TextStyle(fontWeight: FontWeight.w800, fontSize: big ? 20 : 16, color: warn ? const Color(0xFFB45309) : (color ?? ink))),
         ]),
       );
 }
